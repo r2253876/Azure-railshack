@@ -5,7 +5,7 @@
 # api-gateway — Go microservice. Build from the repo root:
 #   docker build -f services/api-gateway/Dockerfile -t railshack-api-gateway .
 # Cross-compiles on the build machine, so amd64 and arm64 images build fast without emulation.
-FROM --platform=$BUILDPLATFORM golang:1.24-alpine AS build
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
 ARG TARGETOS TARGETARCH
 WORKDIR /src
 COPY libs/gokit ./libs/gokit

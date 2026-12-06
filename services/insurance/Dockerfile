@@ -5,12 +5,12 @@
 # insurance — Java 21 microservice (JDK only, no framework). Build from the repo root:
 #   docker build -f services/insurance/Dockerfile -t railshack-insurance .
 # Bytecode is platform-independent, so it compiles once on the build machine.
-FROM --platform=$BUILDPLATFORM eclipse-temurin:21-jdk-alpine AS build
+FROM --platform=$BUILDPLATFORM eclipse-temurin:25-jdk-alpine AS build
 WORKDIR /src
 COPY libs/javakit/Kit.java services/insurance/Main.java ./
 RUN javac -d /out Kit.java Main.java
 
-FROM eclipse-temurin:21-jre
+FROM eclipse-temurin:25-jre
 LABEL org.opencontainers.image.title="railshack-insurance" \
       org.opencontainers.image.description="RailShack insurance microservice · 50 Microservices Project by DevOps Shack" \
       org.opencontainers.image.vendor="DevOps Shack" \

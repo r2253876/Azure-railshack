@@ -4,7 +4,7 @@
 #
 # user-profile — Node.js microservice (zero npm dependencies). Build from the repo root:
 #   docker build -f services/user-profile/Dockerfile -t railshack-user-profile .
-FROM node:22-alpine
+FROM node:25-alpine
 LABEL org.opencontainers.image.title="railshack-user-profile" \
       org.opencontainers.image.description="RailShack user-profile microservice · 50 Microservices Project by DevOps Shack" \
       org.opencontainers.image.vendor="DevOps Shack" \

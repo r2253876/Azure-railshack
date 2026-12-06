@@ -4,7 +4,7 @@
 #
 # tatkal — Python microservice (standard library only). Build from the repo root:
 #   docker build -f services/tatkal/Dockerfile -t railshack-tatkal .
-FROM python:3.13-alpine
+FROM python:3.15-alpine
 LABEL org.opencontainers.image.title="railshack-tatkal" \
       org.opencontainers.image.description="RailShack tatkal microservice · 50 Microservices Project by DevOps Shack" \
       org.opencontainers.image.vendor="DevOps Shack" \

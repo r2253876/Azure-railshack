@@ -4,7 +4,7 @@
 #
 # passengers — Node.js microservice (zero npm dependencies). Build from the repo root:
 #   docker build -f services/passengers/Dockerfile -t railshack-passengers .
-FROM node:22-alpine
+FROM node:25-alpine
 LABEL org.opencontainers.image.title="railshack-passengers" \
       org.opencontainers.image.description="RailShack passengers microservice · 50 Microservices Project by DevOps Shack" \
       org.opencontainers.image.vendor="DevOps Shack" \

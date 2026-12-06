@@ -4,7 +4,7 @@
 #
 # settlements — Python microservice (standard library only). Build from the repo root:
 #   docker build -f services/settlements/Dockerfile -t railshack-settlements .
-FROM python:3.13-alpine
+FROM python:3.15-alpine
 LABEL org.opencontainers.image.title="railshack-settlements" \
       org.opencontainers.image.description="RailShack settlements microservice · 50 Microservices Project by DevOps Shack" \
       org.opencontainers.image.vendor="DevOps Shack" \

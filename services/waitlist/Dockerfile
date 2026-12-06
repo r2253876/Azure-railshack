@@ -4,7 +4,7 @@
 #
 # waitlist — Node.js microservice (zero npm dependencies). Build from the repo root:
 #   docker build -f services/waitlist/Dockerfile -t railshack-waitlist .
-FROM node:22-alpine
+FROM node:25-alpine
 LABEL org.opencontainers.image.title="railshack-waitlist" \
       org.opencontainers.image.description="RailShack waitlist microservice · 50 Microservices Project by DevOps Shack" \
       org.opencontainers.image.vendor="DevOps Shack" \

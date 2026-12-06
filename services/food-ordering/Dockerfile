@@ -4,7 +4,7 @@
 #
 # food-ordering — Node.js microservice (zero npm dependencies). Build from the repo root:
 #   docker build -f services/food-ordering/Dockerfile -t railshack-food-ordering .
-FROM node:22-alpine
+FROM node:25-alpine
 LABEL org.opencontainers.image.title="railshack-food-ordering" \
       org.opencontainers.image.description="RailShack food-ordering microservice · 50 Microservices Project by DevOps Shack" \
       org.opencontainers.image.vendor="DevOps Shack" \

@@ -5,7 +5,7 @@
 # rate-limiter — Go microservice. Build from the repo root:
 #   docker build -f services/rate-limiter/Dockerfile -t railshack-rate-limiter .
 # Cross-compiles on the build machine, so amd64 and arm64 images build fast without emulation.
-FROM --platform=$BUILDPLATFORM golang:1.24-alpine AS build
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
 ARG TARGETOS TARGETARCH
 WORKDIR /src
 COPY libs/gokit ./libs/gokit

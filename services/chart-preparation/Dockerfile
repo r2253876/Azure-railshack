@@ -4,7 +4,7 @@
 #
 # chart-preparation — Python microservice (standard library only). Build from the repo root:
 #   docker build -f services/chart-preparation/Dockerfile -t railshack-chart-preparation .
-FROM python:3.13-alpine
+FROM python:3.15-alpine
 LABEL org.opencontainers.image.title="railshack-chart-preparation" \
       org.opencontainers.image.description="RailShack chart-preparation microservice · 50 Microservices Project by DevOps Shack" \
       org.opencontainers.image.vendor="DevOps Shack" \
