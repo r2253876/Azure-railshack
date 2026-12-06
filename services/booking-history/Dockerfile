@@ -4,7 +4,7 @@
 #
 # booking-history — Node.js microservice (zero npm dependencies). Build from the repo root:
 #   docker build -f services/booking-history/Dockerfile -t railshack-booking-history .
-FROM node:22-alpine
+FROM node:25-alpine
 LABEL org.opencontainers.image.title="railshack-booking-history" \
       org.opencontainers.image.description="RailShack booking-history microservice · 50 Microservices Project by DevOps Shack" \
       org.opencontainers.image.vendor="DevOps Shack" \

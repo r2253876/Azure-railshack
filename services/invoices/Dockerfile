@@ -5,12 +5,12 @@
 # invoices — Java 21 microservice (JDK only, no framework). Build from the repo root:
 #   docker build -f services/invoices/Dockerfile -t railshack-invoices .
 # Bytecode is platform-independent, so it compiles once on the build machine.
-FROM --platform=$BUILDPLATFORM eclipse-temurin:21-jdk-alpine AS build
+FROM --platform=$BUILDPLATFORM eclipse-temurin:25-jdk-alpine AS build
 WORKDIR /src
 COPY libs/javakit/Kit.java services/invoices/Main.java ./
 RUN javac -d /out Kit.java Main.java
 
-FROM eclipse-temurin:21-jre
+FROM eclipse-temurin:25-jre
 LABEL org.opencontainers.image.title="railshack-invoices" \
       org.opencontainers.image.description="RailShack invoices microservice · 50 Microservices Project by DevOps Shack" \
       org.opencontainers.image.vendor="DevOps Shack" \

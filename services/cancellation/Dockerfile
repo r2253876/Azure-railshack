@@ -4,7 +4,7 @@
 #
 # cancellation — Node.js microservice (zero npm dependencies). Build from the repo root:
 #   docker build -f services/cancellation/Dockerfile -t railshack-cancellation .
-FROM node:22-alpine
+FROM node:25-alpine
 LABEL org.opencontainers.image.title="railshack-cancellation" \
       org.opencontainers.image.description="RailShack cancellation microservice · 50 Microservices Project by DevOps Shack" \
       org.opencontainers.image.vendor="DevOps Shack" \

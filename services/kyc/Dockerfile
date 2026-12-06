@@ -4,7 +4,7 @@
 #
 # kyc — Python microservice (standard library only). Build from the repo root:
 #   docker build -f services/kyc/Dockerfile -t railshack-kyc .
-FROM python:3.13-alpine
+FROM python:3.15-alpine
 LABEL org.opencontainers.image.title="railshack-kyc" \
       org.opencontainers.image.description="RailShack kyc microservice · 50 Microservices Project by DevOps Shack" \
       org.opencontainers.image.vendor="DevOps Shack" \

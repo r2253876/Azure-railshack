@@ -4,7 +4,7 @@
 #
 # retiring-rooms — Python microservice (standard library only). Build from the repo root:
 #   docker build -f services/retiring-rooms/Dockerfile -t railshack-retiring-rooms .
-FROM python:3.13-alpine
+FROM python:3.15-alpine
 LABEL org.opencontainers.image.title="railshack-retiring-rooms" \
       org.opencontainers.image.description="RailShack retiring-rooms microservice · 50 Microservices Project by DevOps Shack" \
       org.opencontainers.image.vendor="DevOps Shack" \

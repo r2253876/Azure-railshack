@@ -4,7 +4,7 @@
 #
 # feedback — Node.js microservice (zero npm dependencies). Build from the repo root:
 #   docker build -f services/feedback/Dockerfile -t railshack-feedback .
-FROM node:22-alpine
+FROM node:25-alpine
 LABEL org.opencontainers.image.title="railshack-feedback" \
       org.opencontainers.image.description="RailShack feedback microservice · 50 Microservices Project by DevOps Shack" \
       org.opencontainers.image.vendor="DevOps Shack" \

@@ -4,7 +4,7 @@
 #
 # ticket-pdf — Python microservice (standard library only). Build from the repo root:
 #   docker build -f services/ticket-pdf/Dockerfile -t railshack-ticket-pdf .
-FROM python:3.13-alpine
+FROM python:3.15-alpine
 LABEL org.opencontainers.image.title="railshack-ticket-pdf" \
       org.opencontainers.image.description="RailShack ticket-pdf microservice · 50 Microservices Project by DevOps Shack" \
       org.opencontainers.image.vendor="DevOps Shack" \
