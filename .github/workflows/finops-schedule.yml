@@ -28,7 +28,7 @@ jobs:
       AKS: aks-railshack-dev-cin
       ACTION: ${{ inputs.action || (github.event.schedule == '30 14 * * 1-5' && 'stop' || 'start') }}
     steps:
-      - uses: azure/login@v2
+      - uses: azure/login@v3
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID_DEV }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
