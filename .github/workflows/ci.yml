@@ -152,7 +152,7 @@ jobs:
         run: az acr login --name "${{ vars.ACR_NAME }}"
       - name: Build${{ github.event_name != 'pull_request' && ' and push' || '' }}
         id: build
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: services/${{ matrix.service }}/Dockerfile
