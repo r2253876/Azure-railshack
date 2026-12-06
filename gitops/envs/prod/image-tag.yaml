@@ -1,0 +1,3 @@
+# The release this environment runs. Changed only by the Promote workflow (pull request + approval).
+image:
+  tag: latest

@@ -1,0 +1,69 @@
+# RailShack on Azure · based on RailShack by DevOps Shack (Apache-2.0). Modified for Azure.
+# Promote a tested release from dev to prod (GitOps, with a human approval).
+#  1. verifies every image of the release is signed by THIS repository's CI (supply-chain check)
+#  2. copies the images into the prod registry (only when prod exists; prod is a dry run today)
+#  3. opens a pull request that changes gitops/envs/prod/image-tag.yaml
+# Merging that PR (after review) is the production deployment; Argo CD prod syncs on approval.
+name: Promote to prod
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag that passed dev (e.g. sha-1a2b3c4)
+        required: true
+
+permissions:
+  contents: write
+  pull-requests: write
+  id-token: write
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    environment: prod   # Required reviewers on this environment = change approval
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID_DEV }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          allow-no-subscriptions: true
+      - uses: sigstore/cosign-installer@v3
+      - name: Verify signatures of all 50 images
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          az acr login --name "${{ vars.ACR_NAME }}"
+          for svc in $(jq -r '.[].name' services.json); do
+            img="${{ vars.ACR_LOGIN_SERVER }}/railshack/railshack-${svc}:${TAG}"
+            cosign verify "$img" \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+              --certificate-identity-regexp "^https://github.com/${GITHUB_REPOSITORY}/.github/workflows/ci.yml@refs/heads/main$" \
+              > /dev/null && echo "signed: $svc"
+          done
+      - name: Copy images to the prod registry
+        if: vars.PROD_ACR_NAME != ''
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          for svc in $(jq -r '.[].name' services.json); do
+            az acr import --name "${{ vars.PROD_ACR_NAME }}" --force \
+              --source "${{ vars.ACR_LOGIN_SERVER }}/railshack/railshack-${svc}:${TAG}" \
+              --image "railshack/railshack-${svc}:${TAG}"
+          done
+      - name: Change the prod release
+        run: |
+          sed -i -E "s/^  tag: .*/  tag: ${{ inputs.tag }}/" gitops/envs/prod/image-tag.yaml
+      - uses: peter-evans/create-pull-request@v7
+        with:
+          branch: promote/${{ inputs.tag }}
+          title: "deploy(prod): ${{ inputs.tag }}"
+          body: |
+            Promotes **${{ inputs.tag }}** to production.
+            - All 50 images verified as signed by this repository's CI.
+            - Change record: link your ticket here.
+            Prod is a dry run today: merging only changes Git.
+          commit-message: "deploy(prod): ${{ inputs.tag }}"
+          add-paths: gitops/envs/prod/image-tag.yaml

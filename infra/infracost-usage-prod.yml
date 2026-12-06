@@ -1,0 +1,11 @@
+version: 0.1
+resource_usage:
+  module.monitoring.azurerm_log_analytics_workspace.this:
+    monthly_log_data_ingestion_gb: 240    # ~8 GB/day
+  module.hub.azurerm_firewall.this:
+    monthly_data_processed_gb: 500
+  module.waf.azurerm_application_gateway.this:
+    monthly_data_processed_gb: 500
+    capacity_units: 10
+  module.aks.azurerm_kubernetes_cluster_node_pool.user["apps"]:
+    nodes: 4

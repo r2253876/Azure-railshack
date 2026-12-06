@@ -1,0 +1,19 @@
+# Checkov scans Terraform for security misconfigurations on every pull request.
+# Skips below are deliberate, documented decisions (see runbook Part G).
+framework: [terraform]
+download-external-modules: false
+quiet: true
+skip-check:
+  - CKV_AZURE_4     # AKS logging: we use Container Insights via oms_agent (checkov does not see it in modules)
+  - CKV_AZURE_6     # API server authorized ranges: prod is a private cluster instead
+  - CKV_AZURE_117   # AKS disk encryption set (customer-managed keys): optional, platform-managed keys used
+  - CKV_AZURE_226   # ephemeral OS disks are used on purpose (FinOps, no OS disk billing)
+  - CKV_AZURE_189   # dev Key Vault allows public network access behind a deny-by-default firewall
+  - CKV_AZURE_109   # same as above
+  - CKV2_AZURE_32   # dev registry is Basic (no private endpoint); prod is Premium + private endpoint
+  - CKV_AZURE_139   # same as above
+  - CKV_AZURE_233   # dev registry zone redundancy
+  - CKV_AZURE_237   # dedicated data endpoints: Premium only
+  - CKV_AZURE_136   # PostgreSQL geo-redundant backup: on in prod, off in dev (FinOps)
+  - CKV_AZURE_168   # max pods 110 is intentional
+  - CKV_AZURE_227   # host encryption requires a subscription feature flag; enable when approved

@@ -1,0 +1,88 @@
+# RailShack on Azure · based on RailShack by DevOps Shack (Apache-2.0). Modified for Azure.
+# Disaster-recovery DRILL (safe: never touches prod). Proves we can rebuild RailShack from
+# nothing in the DR region using only Git (Terraform + Argo CD) and restore data from backup.
+#
+#   database-restore : point-in-time restore of the dev database to a new server, check it, delete it
+#   rebuild-region   : build a complete copy of dev in South India with the same modules, bootstrap
+#                      Argo CD, wait until healthy, record the time taken (= measured RTO), destroy it
+name: DR drill
+
+on:
+  workflow_dispatch:
+    inputs:
+      drill:
+        type: choice
+        options: [database-restore, rebuild-region]
+        default: database-restore
+  schedule:
+    - cron: "30 4 1 */3 *"   # quarterly database-restore drill, 10:00 IST on the 1st
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  ARM_USE_OIDC: "true"
+  ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+  ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+  ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID_DEV }}
+
+jobs:
+  database-restore:
+    if: github.event_name == 'schedule' || inputs.drill == 'database-restore'
+    runs-on: ubuntu-latest
+    environment: dev
+    steps:
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID_DEV }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Restore dev PostgreSQL to 15 minutes ago (new server)
+        run: |
+          RG=rg-railshack-dev-cin
+          SRC=$(az postgres flexible-server list -g $RG --query '[0].name' -o tsv)
+          T=$(date -u -d '15 minutes ago' +%Y-%m-%dT%H:%M:%SZ)
+          START=$(date +%s)
+          az postgres flexible-server restore -g $RG -n "${SRC}-drill" --source-server "$SRC" --restore-time "$T"
+          END=$(date +%s)
+          STATE=$(az postgres flexible-server show -g $RG -n "${SRC}-drill" --query state -o tsv)
+          echo "### Database restore drill" >> "$GITHUB_STEP_SUMMARY"
+          echo "- restore point: $T (RPO target: < 5 min for point-in-time restore)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- restored server state: $STATE, time taken: $(( (END-START)/60 )) minutes (RTO)" >> "$GITHUB_STEP_SUMMARY"
+          [ "$STATE" = "Ready" ]
+      - name: Delete the drill server
+        if: always()
+        run: az postgres flexible-server delete -g rg-railshack-dev-cin -n "$(az postgres flexible-server list -g rg-railshack-dev-cin --query "[?ends_with(name,'-drill')].name | [0]" -o tsv)" --yes || true
+
+  rebuild-region:
+    if: inputs.drill == 'rebuild-region'
+    runs-on: ubuntu-latest
+    environment: dev
+    timeout-minutes: 120
+    defaults: { run: { working-directory: infra/envs/dev } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with: { terraform_version: "1.13.x", terraform_wrapper: false }
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID_DEV }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Rebuild dev in South India (separate state, separate names)
+        run: |
+          START=$(date +%s); echo "START=$START" >> "$GITHUB_ENV"
+          sed -i 's/region = "cin"/region = "sin"/' main.tf
+          terraform init -backend-config="resource_group_name=${{ vars.TF_STATE_RG }}" \
+            -backend-config="storage_account_name=${{ vars.TF_STATE_ACCOUNT }}" -backend-config="key=railshack-dr-drill.tfstate"
+          terraform apply -auto-approve -var location=southindia -var "runner_ip=$(curl -s https://api.ipify.org)" \
+            -var 'budget_start_date=2026-12-01T00:00:00Z'
+      - name: Bootstrap Argo CD and wait until healthy
+        run: |
+          RG=rg-railshack-dev-sin; AKS=aks-railshack-dev-sin
+          az aks command invoke -g $RG -n $AKS --command "kubectl create ns argocd; kubectl apply -n argocd --server-side -f https://raw.githubusercontent.com/argoproj/argo-cd/v3.2.0/manifests/install.yaml; kubectl -n argocd rollout status deploy/argocd-server --timeout=300s"
+          echo "Cluster rebuilt. Measured infrastructure RTO: $(( ($(date +%s)-START)/60 )) minutes" >> "$GITHUB_STEP_SUMMARY"
+      - name: Tear the drill environment down
+        if: always()
+        run: terraform destroy -auto-approve -var location=southindia -var "runner_ip=$(curl -s https://api.ipify.org)" || true

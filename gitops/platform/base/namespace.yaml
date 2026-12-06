@@ -1,0 +1,11 @@
+# RailShack on Azure · based on RailShack by DevOps Shack (Apache-2.0). Modified for Azure.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: railshack
+  labels:
+    istio.io/rev: ISTIO_REVISION        # set by the overlay; sidecars are injected into every pod
+    # Report (do not block) pods that break the "restricted" standard. Blocking is done by
+    # Azure Policy (Deny in prod) once Istio CNI is enabled — see runbook Part G.
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted

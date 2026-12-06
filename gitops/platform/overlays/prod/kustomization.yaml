@@ -1,0 +1,22 @@
+# RailShack on Azure · based on RailShack by DevOps Shack (Apache-2.0). Modified for Azure.
+# Keep ISTIO_REVISION equal to istio_revision in infra/envs/prod/terraform.tfvars.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+patches:
+  - target: { kind: Namespace, name: railshack }
+    patch: |-
+      - op: replace
+        path: /metadata/labels/istio.io~1rev
+        value: asm-1-27
+  - target: { kind: ConfigMap, name: istio-shared-configmap-ISTIO_REVISION }
+    patch: |-
+      - op: replace
+        path: /metadata/name
+        value: istio-shared-configmap-asm-1-27
+  - target: { kind: Telemetry, name: mesh-default }
+    patch: |-
+      - op: replace
+        path: /spec/tracing/0/randomSamplingPercentage
+        value: 10

@@ -1,0 +1,11 @@
+# Infracost: cost estimate of every Terraform change, posted on the pull request (FinOps).
+version: 0.1
+projects:
+  - path: envs/dev
+    name: railshack-dev
+    terraform_var_files: [terraform.tfvars]
+    usage_file: infracost-usage-dev.yml
+  - path: envs/prod
+    name: railshack-prod
+    terraform_var_files: [terraform.tfvars]
+    usage_file: infracost-usage-prod.yml

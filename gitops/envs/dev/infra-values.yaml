@@ -1,0 +1,12 @@
+# GENERATED from "terraform output" by the Infra workflow. Do not edit by hand.
+# Until the first apply these are placeholders.
+image:
+  registry: acrplaceholder.azurecr.io
+  repository: railshack
+azure:
+  tenantId: "00000000-0000-0000-0000-000000000000"
+  keyVaultName: "kv-placeholder"
+  workloadIdentityClientId: "00000000-0000-0000-0000-000000000000"
+  redisAddress: "redis-placeholder.centralindia.redis.azure.net:10000"
+networkPolicy:
+  dataCidrs: [10.10.4.0/24, 10.10.5.0/24]

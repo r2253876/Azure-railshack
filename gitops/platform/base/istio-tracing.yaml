@@ -1,0 +1,26 @@
+# RailShack on Azure · based on RailShack by DevOps Shack (Apache-2.0). Modified for Azure.
+# Istio add-on mesh settings: send trace spans from every sidecar to the OpenTelemetry collector.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: istio-shared-configmap-ISTIO_REVISION
+  namespace: aks-istio-system
+data:
+  mesh: |-
+    accessLogFile: /dev/stdout
+    accessLogEncoding: JSON
+    extensionProviders:
+      - name: otel
+        opentelemetry:
+          service: otel-collector.railshack.svc.cluster.local
+          port: 4317
+---
+apiVersion: telemetry.istio.io/v1
+kind: Telemetry
+metadata:
+  name: mesh-default
+  namespace: aks-istio-system
+spec:
+  tracing:
+    - providers: [{ name: otel }]
+      randomSamplingPercentage: 100

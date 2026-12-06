@@ -1,0 +1,28 @@
+# RailShack on Azure · based on RailShack by DevOps Shack (Apache-2.0). Modified for Azure.
+# DEV: one replica of each service, mostly on cheap Spot nodes, public Istio gateway
+# locked to your office IP by the subnet NSG.
+app:
+  environment: dev
+  clusterName: aks-railshack-dev-cin
+  allowedOrigins: ""          # set to http://<gateway IP> once known to tighten CORS
+defaults:
+  replicas: 1
+  # Prefer Spot nodes (up to ~80% cheaper); fall back to the system pool if Spot is evicted.
+  tolerations:
+    - { key: kubernetes.azure.com/scalesetpriority, operator: Equal, value: spot, effect: NoSchedule }
+  affinity:
+    nodeAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 100
+          preference:
+            matchExpressions:
+              - { key: kubernetes.azure.com/scalesetpriority, operator: In, values: [spot] }
+postgres: { enabled: false }  # Azure Database for PostgreSQL instead
+redis: { enabled: false }     # Azure Managed Redis instead
+access: { mode: istio }
+azure: { enabled: true }
+mesh:
+  enabled: true
+  gatewaySelector: aks-istio-ingressgateway-external
+otel: { enabled: true }
+networkPolicy: { enabled: true }

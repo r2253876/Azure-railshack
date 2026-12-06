@@ -1,0 +1,218 @@
+# RailShack on Azure · based on RailShack by DevOps Shack (Apache-2.0). Modified for Azure.
+# Infrastructure pipeline (Terraform).
+#
+#   Pull request touching infra/**  ->  checks + plan for dev and prod, cost estimate posted on the PR
+#   Merge to main                   ->  plan + APPLY dev (after approval in the "dev" environment)
+#   Run workflow (manual)           ->  choose environment and action
+#
+# Production and DR are DRY RUN ONLY: "apply" is refused for them on purpose (FinOps + safety).
+# Remove the guard in the "guard" step only after go-live is approved.
+name: Infra
+
+on:
+  pull_request:
+    paths: ["infra/**", ".github/workflows/infra.yml"]
+  push:
+    branches: [main]
+    paths: ["infra/**", ".github/workflows/infra.yml"]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Environment
+        type: choice
+        options: [dev, prod, dr]
+        default: dev
+      action:
+        description: What to do
+        type: choice
+        options: [plan, apply, destroy]
+        default: plan
+
+permissions:
+  contents: write        # the apply job opens a PR with the generated GitOps values
+  pull-requests: write   # plan + cost comments on pull requests
+  id-token: write        # OIDC login to Azure
+
+concurrency:
+  group: infra-${{ github.ref }}-${{ inputs.environment || 'auto' }}
+  cancel-in-progress: false   # never cancel a running terraform apply
+
+env:
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "false"
+  ARM_USE_OIDC: "true"
+  ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+  ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+jobs:
+  checks:
+    name: Format, lint, security scan
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: infra } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with: { terraform_version: "1.13.x" }
+      - name: terraform fmt
+        run: terraform fmt -check -recursive
+      - name: terraform validate (no backend)
+        run: |
+          for e in envs/*/; do
+            (cd "$e" && terraform init -backend=false -input=false >/dev/null && terraform validate)
+          done
+      - uses: terraform-linters/setup-tflint@v4
+      - name: tflint
+        run: tflint --init && tflint --recursive --config "$PWD/.tflint.hcl" --minimum-failure-severity=error
+      - name: Checkov (security misconfiguration scan)
+        uses: bridgecrewio/checkov-action@v12
+        with:
+          directory: infra
+          config_file: infra/.checkov.yaml
+          output_format: cli,sarif
+          output_file_path: console,checkov.sarif
+          soft_fail: false
+
+  matrix:
+    runs-on: ubuntu-latest
+    outputs:
+      envs: ${{ steps.m.outputs.envs }}
+    steps:
+      - id: m
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then echo 'envs=["${{ inputs.environment }}"]' >> "$GITHUB_OUTPUT";
+          elif [ "${{ github.event_name }}" = "pull_request" ]; then echo 'envs=["dev","prod"]' >> "$GITHUB_OUTPUT";
+          else echo 'envs=["dev"]' >> "$GITHUB_OUTPUT"; fi
+
+  plan:
+    name: Plan ${{ matrix.env }}
+    needs: [checks, matrix]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        env: ${{ fromJSON(needs.matrix.outputs.envs) }}
+    # dev plans use the dev identity; prod and DR plans use the READ-ONLY prod identity.
+    defaults: { run: { working-directory: "infra/envs/${{ matrix.env }}" } }
+    env:
+      ARM_CLIENT_ID: ${{ matrix.env == 'dev' && secrets.AZURE_CLIENT_ID_DEV || secrets.AZURE_CLIENT_ID_PROD }}
+      INFRACOST_API_KEY: ${{ secrets.INFRACOST_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with: { terraform_version: "1.13.x" }
+      - name: terraform init
+        run: terraform init -backend-config="resource_group_name=${{ vars.TF_STATE_RG }}" -backend-config="storage_account_name=${{ vars.TF_STATE_ACCOUNT }}"
+      - name: terraform plan
+        id: plan
+        run: |
+          DESTROY=""; [ "${{ inputs.action }}" = "destroy" ] && DESTROY="-destroy"
+          terraform plan $DESTROY -lock-timeout=10m -refresh=${{ matrix.env == 'dev' }} -out tfplan
+          terraform show -no-color tfplan > plan-readable.txt
+          terraform show -json tfplan > plan.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tfplan-${{ matrix.env }}
+          path: |
+            infra/envs/${{ matrix.env }}/tfplan
+            infra/envs/${{ matrix.env }}/plan-readable.txt
+          retention-days: 5
+      - name: Cost estimate (Infracost)
+        if: env.INFRACOST_API_KEY != ''
+        uses: infracost/actions/setup@v3
+        with: { api-key: "${{ secrets.INFRACOST_API_KEY }}" }
+      - name: Infracost breakdown
+        if: env.INFRACOST_API_KEY != ''
+        run: |
+          infracost breakdown --path plan.json --usage-file ../../infracost-usage-${{ matrix.env == 'dr' && 'prod' || matrix.env }}.yml \
+            --format json --out-file /tmp/infracost.json
+          infracost output --path /tmp/infracost.json --format table | tee cost.txt
+          {
+            echo "### Estimated monthly cost: ${{ matrix.env }}"
+            echo '```'; cat cost.txt; echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Comment cost on the pull request
+        if: github.event_name == 'pull_request' && env.INFRACOST_API_KEY != ''
+        run: |
+          infracost comment github --path /tmp/infracost.json --repo "$GITHUB_REPOSITORY" \
+            --github-token "${{ github.token }}" --pull-request "${{ github.event.pull_request.number }}" \
+            --behavior update --tag "${{ matrix.env }}"
+
+  apply:
+    name: Apply ${{ inputs.environment || 'dev' }}
+    needs: [plan]
+    if: >-
+      github.event_name != 'pull_request' &&
+      (github.event_name == 'push' || inputs.action == 'apply' || inputs.action == 'destroy')
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment || 'dev' }}   # add "Required reviewers" to this environment in GitHub
+    defaults: { run: { working-directory: "infra/envs/${{ inputs.environment || 'dev' }}" } }
+    env:
+      ENVIRONMENT: ${{ inputs.environment || 'dev' }}
+      ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID_DEV }}
+    steps:
+      - name: Guard — production and DR are dry run only
+        run: |
+          if [ "$ENVIRONMENT" != "dev" ]; then
+            echo "::error::$ENVIRONMENT is DRY RUN ONLY (plan + cost). Apply is disabled until go-live is approved."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with: { terraform_version: "1.13.x", terraform_wrapper: false }
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID_DEV }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: terraform init
+        run: terraform init -backend-config="resource_group_name=${{ vars.TF_STATE_RG }}" -backend-config="storage_account_name=${{ vars.TF_STATE_ACCOUNT }}"
+      - name: Open the Key Vault firewall for this runner (removed again at the end)
+        id: kv
+        run: |
+          IP=$(curl -s https://api.ipify.org); echo "ip=$IP" >> "$GITHUB_OUTPUT"
+          KV=$(terraform output -raw key_vault_name 2>/dev/null || true)
+          echo "kv=$KV" >> "$GITHUB_OUTPUT"
+          if [ -n "$KV" ]; then az keyvault network-rule add --name "$KV" --ip-address "$IP/32" --output none; sleep 30; fi
+      - name: terraform plan (on this runner) and apply
+        run: |
+          DESTROY=""; [ "${{ inputs.action }}" = "destroy" ] && DESTROY="-destroy"
+          terraform plan $DESTROY -lock-timeout=10m -var "runner_ip=${{ steps.kv.outputs.ip }}" -out tfplan
+          terraform apply -lock-timeout=10m -auto-approve tfplan
+      - name: Close the Key Vault firewall again
+        if: always()
+        run: |
+          KV=$(terraform output -raw key_vault_name 2>/dev/null || true)
+          [ -n "$KV" ] && az keyvault network-rule remove --name "$KV" --ip-address "${{ steps.kv.outputs.ip }}/32" --output none || true
+      - name: Write GitOps values from Terraform outputs
+        if: inputs.action != 'destroy'
+        run: |
+          o() { terraform output -raw "$1"; }
+          CIDRS=$(terraform output -json data_subnet_cidrs | jq -c '.')
+          cat > ../../../gitops/envs/$ENVIRONMENT/infra-values.yaml <<YAML
+          # GENERATED from "terraform output" by the Infra workflow. Do not edit by hand.
+          image:
+            registry: $(o acr_login_server)
+            repository: railshack
+          azure:
+            tenantId: "$(o tenant_id)"
+            keyVaultName: "$(o key_vault_name)"
+            workloadIdentityClientId: "$(o app_identity_client_id)"
+            redisAddress: "$(o redis_address)"
+          networkPolicy:
+            dataCidrs: $CIDRS
+          YAML
+          {
+            echo "## $ENVIRONMENT is ready"
+            echo "- Set repository variable **ACR_NAME** = $(o acr_name)"
+            echo "- Set repository variable **ACR_LOGIN_SERVER** = $(o acr_login_server)"
+            echo "- AKS: $(o aks_name) in $(o resource_group)"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Open a pull request with the generated values
+        if: inputs.action != 'destroy'
+        uses: peter-evans/create-pull-request@v7
+        with:
+          branch: infra-values/${{ env.ENVIRONMENT }}
+          title: "gitops(${{ env.ENVIRONMENT }}): update values from Terraform outputs"
+          body: Generated by the Infra workflow after terraform apply. Review and merge so Argo CD uses the new values.
+          commit-message: "gitops(${{ env.ENVIRONMENT }}): update infra values"
+          add-paths: gitops/envs/${{ env.ENVIRONMENT }}/infra-values.yaml

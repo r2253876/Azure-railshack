@@ -1,0 +1,6 @@
+# Who must review changes (enable "Require review from Code Owners" in branch protection).
+# Replace the team names with your own GitHub teams or users.
+/infra/                 @YOUR-ORG/platform-team
+/gitops/envs/prod/      @YOUR-ORG/platform-team @YOUR-ORG/release-managers
+/.github/workflows/     @YOUR-ORG/platform-team
+/helm/                  @YOUR-ORG/platform-team

@@ -1,0 +1,22 @@
+# RailShack on Azure · based on RailShack by DevOps Shack (Apache-2.0). Modified for Azure.
+# Azure Monitor managed Prometheus: scrape every pod in "railshack" that has prometheus.io/* annotations.
+# Istio merges the app's /metrics with its own on port 15020, so scraping works with strict mTLS.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ama-metrics-settings-configmap
+  namespace: kube-system
+data:
+  schema-version: v1
+  config-version: ver1
+  pod-annotation-based-scraping: |-
+    podannotationnamespaceregex = "railshack"
+  default-scrape-settings-enabled: |-
+    kubelet = true
+    coredns = false
+    cadvisor = true
+    kubeproxy = false
+    apiserver = false
+    kubestate = true
+    nodeexporter = true
+    prometheuscollectorhealth = false

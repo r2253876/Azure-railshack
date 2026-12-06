@@ -1,0 +1,20 @@
+.run/
+node_modules/
+*.class
+
+# Interactive architecture page is kept private (only the static PNGs are published)
+docs/architecture/*.html
+
+# Terraform (state lives in Azure Storage, never in Git)
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+plan.json
+plan-readable.txt
+crash.log
+backend.hcl
+*.auto.tfvars.json
+# Python cache
+__pycache__/

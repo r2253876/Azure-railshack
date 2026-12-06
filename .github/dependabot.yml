@@ -1,0 +1,14 @@
+# Keeps GitHub Actions, Terraform providers and Docker base images up to date (weekly PRs).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+  - package-ecosystem: terraform
+    directories: ["/infra/envs/dev", "/infra/envs/prod", "/infra/envs/dr"]
+    schedule: { interval: weekly }
+  - package-ecosystem: docker
+    directories: ["/services/*"]
+    schedule: { interval: weekly }
+    groups:
+      base-images: { patterns: ["*"] }

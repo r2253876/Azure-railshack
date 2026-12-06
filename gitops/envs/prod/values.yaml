@@ -1,0 +1,26 @@
+# RailShack on Azure · based on RailShack by DevOps Shack (Apache-2.0). Modified for Azure.
+# PROD: 3 replicas spread over 3 zones, HPAs on the hot path, internal Istio gateway behind
+# the Application Gateway WAF.
+app:
+  environment: production
+  clusterName: aks-railshack-prod-cin
+  allowedOrigins: "https://railshack.example.com"
+defaults:
+  replicas: 3
+  pdb: { enabled: true, minAvailable: 2 }
+  autoscaling: { enabled: false }
+postgres: { enabled: false }
+redis: { enabled: false }
+access: { mode: istio }
+azure: { enabled: true }
+mesh:
+  enabled: true
+  gatewaySelector: aks-istio-ingressgateway-internal
+  hosts: ["railshack.example.com"]
+otel: { enabled: true }
+networkPolicy: { enabled: true }
+services:
+  frontend: { lang: node, autoscaling: { enabled: true, minReplicas: 3, maxReplicas: 20, targetCPU: 60 } }
+  api-gateway: { lang: go, autoscaling: { enabled: true, minReplicas: 3, maxReplicas: 30, targetCPU: 60 } }
+  search: { lang: go, autoscaling: { enabled: true, minReplicas: 3, maxReplicas: 30, targetCPU: 60 } }
+  booking: { lang: go, autoscaling: { enabled: true, minReplicas: 3, maxReplicas: 20, targetCPU: 60 } }

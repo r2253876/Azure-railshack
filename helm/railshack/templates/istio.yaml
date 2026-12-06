@@ -1,0 +1,94 @@
+{{/* RailShack on Azure · based on RailShack by DevOps Shack (Apache-2.0). Modified for Azure. */}}
+{{- if .Values.mesh.enabled }}
+{{- $ns := .Release.Namespace }}
+# 1) Every connection between services must use mutual TLS (encrypted + identity checked).
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: default
+spec:
+  mtls:
+    mode: STRICT
+---
+# 2) Deny everything that is not explicitly allowed below (zero trust inside the namespace).
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: deny-all
+spec: {}
+{{- $edges := (.Files.Get "files/edges.json" | fromJson).edges }}
+{{- range $name, $svc := .Values.services }}
+{{- $callers := list }}
+{{- if eq $name "frontend" }}{{- else if eq $name "api-gateway" }}{{ $callers = append $callers "frontend" }}{{- else }}{{ $callers = append $callers "api-gateway" }}{{- end }}
+{{- range $e := $edges }}
+{{- if and (eq (index $e 1) $name) (has (index $e 2) (list "call" "fire" "proxy")) }}
+{{- $callers = append $callers (index $e 0) }}
+{{- end }}
+{{- end }}
+---
+# 3) {{ $name }}: only the services that really call it (from docs/architecture/edges.json).
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: allow-{{ $name }}
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ $name }}
+  action: ALLOW
+  rules:
+    {{- if eq $name "frontend" }}
+    - from:
+        - source:
+            namespaces: [{{ $.Values.mesh.ingressGatewayNamespace | quote }}]
+    {{- end }}
+    {{- with ($callers | uniq | sortAlpha) }}
+    - from:
+        - source:
+            principals:
+              {{- range . }}
+              - "cluster.local/ns/{{ $ns }}/sa/{{ . }}"
+              {{- end }}
+    {{- end }}
+{{- end }}
+{{- if eq .Values.access.mode "istio" }}
+---
+# 4) Public entry: the Istio ingress gateway sends web traffic to the frontend only.
+apiVersion: networking.istio.io/v1
+kind: Gateway
+metadata:
+  name: railshack
+spec:
+  selector:
+    istio: {{ .Values.mesh.gatewaySelector }}
+  servers:
+    - port: { number: 80, name: http, protocol: HTTP }
+      hosts: {{ toJson .Values.mesh.hosts }}
+    {{- if .Values.mesh.tlsCredentialName }}
+    - port: { number: 443, name: https, protocol: HTTPS }
+      hosts: {{ toJson .Values.mesh.hosts }}
+      tls:
+        mode: SIMPLE
+        credentialName: {{ .Values.mesh.tlsCredentialName }}
+        minProtocolVersion: TLSV1_2
+    {{- end }}
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: railshack
+spec:
+  hosts: {{ toJson .Values.mesh.hosts }}
+  gateways: [railshack]
+  http:
+    - route:
+        - destination:
+            host: frontend.{{ $ns }}.svc.cluster.local
+            port: { number: 8080 }
+      timeout: 30s
+      retries:
+        attempts: 2
+        perTryTimeout: 10s
+        retryOn: connect-failure,refused-stream,unavailable
+{{- end }}
+{{- end }}

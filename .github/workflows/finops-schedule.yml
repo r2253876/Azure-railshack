@@ -1,0 +1,48 @@
+# RailShack on Azure · based on RailShack by DevOps Shack (Apache-2.0). Modified for Azure.
+# FinOps: switch dev OFF outside working hours and back ON in the morning.
+# Off = AKS stopped (no node cost) + PostgreSQL stopped (no compute cost). Saves about 60% of
+# dev compute (dev runs ~55 of 168 hours a week). Redis and Key Vault keep running (cheap).
+# Times are UTC: 14:30 UTC = 20:00 IST, 03:00 UTC = 08:30 IST. Weekends stay off.
+name: FinOps dev schedule
+
+on:
+  schedule:
+    - cron: "30 14 * * 1-5"   # stop  20:00 IST Mon-Fri
+    - cron: "0 3 * * 1-5"     # start 08:30 IST Mon-Fri
+  workflow_dispatch:
+    inputs:
+      action:
+        type: choice
+        options: [stop, start, status]
+        default: status
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  schedule:
+    runs-on: ubuntu-latest
+    env:
+      RG: rg-railshack-dev-cin
+      AKS: aks-railshack-dev-cin
+      ACTION: ${{ inputs.action || (github.event.schedule == '30 14 * * 1-5' && 'stop' || 'start') }}
+    steps:
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID_DEV }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: ${{ env.ACTION }} dev
+        run: |
+          PG=$(az postgres flexible-server list -g "$RG" --query '[0].name' -o tsv)
+          case "$ACTION" in
+            stop)
+              az aks stop -g "$RG" -n "$AKS" --no-wait
+              az postgres flexible-server stop -g "$RG" -n "$PG" --no-wait ;;
+            start)
+              az postgres flexible-server start -g "$RG" -n "$PG"
+              az aks start -g "$RG" -n "$AKS" ;;
+          esac
+          echo "AKS:        $(az aks show -g "$RG" -n "$AKS" --query powerState.code -o tsv)"
+          echo "PostgreSQL: $(az postgres flexible-server show -g "$RG" -n "$PG" --query state -o tsv)"

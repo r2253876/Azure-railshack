@@ -1,0 +1,11 @@
+# Usage assumptions for things billed by consumption (Infracost cannot guess them).
+version: 0.1
+resource_usage:
+  module.monitoring.azurerm_log_analytics_workspace.this:
+    monthly_log_data_ingestion_gb: 45     # ~1.5 GB/day
+  module.network.azurerm_nat_gateway.this[0]:
+    monthly_data_processed_gb: 50
+  module.aks.azurerm_kubernetes_cluster.this:
+    monthly_hrs: 730
+  module.aks.azurerm_kubernetes_cluster_node_pool.user["spot"]:
+    nodes: 1

@@ -1,0 +1,3 @@
+# The release this environment runs. CI updates it after every green build on main.
+image:
+  tag: latest

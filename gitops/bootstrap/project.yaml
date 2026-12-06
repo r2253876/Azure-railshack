@@ -1,0 +1,20 @@
+# RailShack on Azure · based on RailShack by DevOps Shack (Apache-2.0). Modified for Azure.
+# Guard-rail: RailShack applications may only come from this repository and may only
+# deploy into the namespaces listed here.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: railshack
+  namespace: argocd
+spec:
+  description: RailShack microservices and their platform settings
+  sourceRepos: ["https://github.com/YOUR-ORG/YOUR-REPO.git"]
+  destinations:
+    - { server: https://kubernetes.default.svc, namespace: railshack }
+    - { server: https://kubernetes.default.svc, namespace: aks-istio-system }
+    - { server: https://kubernetes.default.svc, namespace: kube-system }
+    - { server: https://kubernetes.default.svc, namespace: argocd }
+  clusterResourceWhitelist:
+    - { group: "", kind: Namespace }
+  orphanedResources:
+    warn: true

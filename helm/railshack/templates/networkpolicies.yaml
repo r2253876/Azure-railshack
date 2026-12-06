@@ -1,0 +1,99 @@
+{{/* RailShack on Azure · based on RailShack by DevOps Shack (Apache-2.0). Modified for Azure. */}}
+{{- if .Values.networkPolicy.enabled }}
+# Layer-3/4 firewall inside the cluster (enforced by Cilium). Default: nothing in, nothing out.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+# Pods in this namespace may talk to each other (Istio then decides who may call whom).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-same-namespace
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{ podSelector: {} }]
+  egress:
+    - to: [{ podSelector: {} }]
+---
+# DNS lookups and the Istio control plane (sidecars fetch certificates and config from istiod).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns-and-istiod
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+          podSelector: { matchLabels: { k8s-app: kube-dns } }
+      ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: aks-istio-system } }
+      ports: [{ port: 15012, protocol: TCP }, { port: 15014, protocol: TCP }, { port: 15017, protocol: TCP }]
+---
+# Web traffic only from the Istio ingress gateway, and only to the frontend.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-ingress-gateway-to-frontend
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/name: frontend } }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: {{ .Values.mesh.ingressGatewayNamespace }} } }
+      ports: [{ port: 8080, protocol: TCP }]
+---
+# Metrics scraping by Azure Monitor (ama-metrics in kube-system) on the Istio merged-metrics port.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-metrics-scrape
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+      ports: [{ port: 15020, protocol: TCP }, { port: 8080, protocol: TCP }]
+{{- with .Values.networkPolicy.dataCidrs }}
+---
+# Only the data services may reach PostgreSQL (5432) and Redis (10000) private endpoints.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-data-services-to-databases
+spec:
+  podSelector:
+    matchExpressions:
+      - { key: app.kubernetes.io/name, operator: In, values: {{ toJson $.Values.azure.dataServices }} }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        {{- range . }}
+        - ipBlock: { cidr: {{ . }} }
+        {{- end }}
+      ports: [{ port: 5432, protocol: TCP }, { port: 10000, protocol: TCP }]
+{{- end }}
+{{- if .Values.otel.enabled }}
+---
+# The tracing collector sends to Application Insights over HTTPS.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-otel-collector-egress
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/name: otel-collector } }
+  policyTypes: [Egress]
+  egress:
+    - ports: [{ port: 443, protocol: TCP }]
+{{- end }}
+{{- end }}

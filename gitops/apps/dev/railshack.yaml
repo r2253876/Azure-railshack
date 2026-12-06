@@ -1,0 +1,26 @@
+# RailShack on Azure · based on RailShack by DevOps Shack (Apache-2.0). Modified for Azure.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: railshack-dev
+  namespace: argocd
+spec:
+  project: railshack
+  sources:
+    - repoURL: https://github.com/YOUR-ORG/YOUR-REPO.git
+      targetRevision: main
+      path: helm/railshack
+      helm:
+        releaseName: railshack
+        valueFiles:
+          - $values/gitops/envs/dev/values.yaml
+          - $values/gitops/envs/dev/infra-values.yaml
+          - $values/gitops/envs/dev/image-tag.yaml
+    - repoURL: https://github.com/YOUR-ORG/YOUR-REPO.git
+      targetRevision: main
+      ref: values
+  destination: { server: https://kubernetes.default.svc, namespace: railshack }
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=false, ServerSideApply=true]
+    retry: { limit: 5, backoff: { duration: 30s, factor: 2, maxDuration: 5m } }

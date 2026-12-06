@@ -1,0 +1,79 @@
+# RailShack on Azure · based on RailShack by DevOps Shack (Apache-2.0). Modified for Azure.
+# Installs Argo CD into the cluster and hands everything else to GitOps. Run it ONCE per cluster
+# (and again only to upgrade Argo CD). It uses "az aks command invoke", which runs kubectl inside
+# Azure, so it also works for private clusters and needs no kubeconfig on the runner.
+name: Platform bootstrap
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        type: choice
+        options: [dev]
+        default: dev
+      argocd_version:
+        description: Argo CD release (https://github.com/argoproj/argo-cd/releases)
+        default: v3.2.0
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  bootstrap:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    env:
+      RG: rg-railshack-${{ inputs.environment }}-cin
+      AKS: aks-railshack-${{ inputs.environment }}-cin
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID_DEV }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Prepare the repository credential for Argo CD (read-only deploy key)
+        env:
+          DEPLOY_KEY: ${{ secrets.ARGOCD_DEPLOY_KEY }}
+        run: |
+          mkdir -p /tmp/boot
+          REPO_SSH="git@github.com:${GITHUB_REPOSITORY}.git"
+          REPO_HTTPS="https://github.com/${GITHUB_REPOSITORY}.git"
+          if [ -n "$DEPLOY_KEY" ]; then
+            # private repository: Argo CD reads it over SSH with a read-only deploy key
+            python3 - "$REPO_SSH" > /tmp/boot/repo-secret.yaml <<'PY'
+          import os, sys, json
+          print(json.dumps({"apiVersion": "v1", "kind": "Secret",
+            "metadata": {"name": "railshack-repo", "namespace": "argocd",
+                         "labels": {"argocd.argoproj.io/secret-type": "repository"}},
+            "stringData": {"type": "git", "url": sys.argv[1], "sshPrivateKey": os.environ["DEPLOY_KEY"]}}))
+          PY
+            sed -i "s#$REPO_HTTPS#$REPO_SSH#g" gitops/bootstrap/*.yaml gitops/apps/*/*.yaml
+          else
+            echo '{}' > /tmp/boot/repo-secret.yaml   # public repository: nothing to add
+          fi
+          cp gitops/bootstrap/project.yaml gitops/bootstrap/root-${{ inputs.environment }}.yaml /tmp/boot/
+      - name: Install Argo CD ${{ inputs.argocd_version }} and the root application
+        working-directory: /tmp/boot
+        run: |
+          az aks command invoke -g "$RG" -n "$AKS" --file . --command "
+            set -e
+            kubectl create namespace argocd --dry-run=client -o yaml | kubectl apply -f -
+            kubectl apply -n argocd --server-side --force-conflicts -f https://raw.githubusercontent.com/argoproj/argo-cd/${{ inputs.argocd_version }}/manifests/install.yaml
+            kubectl -n argocd rollout status deploy/argocd-repo-server --timeout=300s
+            kubectl -n argocd rollout status deploy/argocd-server --timeout=300s
+            [ -s repo-secret.yaml ] && grep -q apiVersion repo-secret.yaml && kubectl apply -f repo-secret.yaml || true
+            kubectl apply -f project.yaml
+            kubectl apply -f root-${{ inputs.environment }}.yaml
+            kubectl -n argocd get applications
+          "
+      - name: Wait for the apps to become healthy
+        run: |
+          for i in $(seq 1 30); do
+            OUT=$(az aks command invoke -g "$RG" -n "$AKS" --command "kubectl -n argocd get applications -o custom-columns=NAME:.metadata.name,SYNC:.status.sync.status,HEALTH:.status.health.status --no-headers" --query logs -o tsv)
+            echo "$OUT"
+            echo "$OUT" | grep -q railshack && ! echo "$OUT" | grep -vq "Synced *Healthy" && { echo "All applications Synced and Healthy"; exit 0; }
+            sleep 30
+          done
+          echo "::warning::Not all applications are healthy yet. Open Argo CD (runbook Part D) to see why."
